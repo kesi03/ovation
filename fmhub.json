@@ -1,0 +1,11 @@
+{
+  "what": "A CLAP host shell for VIBE FM: it loads one CLAP instrument or effect through the proposed host bridge, forwards notes and audio and generates parameter controls. The default build is a playable eight-voice synth.",
+  "author": "Kester Simm",
+  "kinds": [
+    "other"
+  ],
+  "cheat": "https://github.com/kesi03/ovation/blob/main/ovation.cheat.html",
+  "image": "docs/card.png",
+  "color": "#EC407A",
+  "sounds": "none - all synthesised by the built-in eight-voice resonant-saw fallback; CLAP plugins are supplied by the user at runtime"
+}

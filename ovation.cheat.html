@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OVATION control sheet</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #14110f; color: #f3ece3;
+       font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 820px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { margin: 0 0 .25rem; font-size: 2.4rem; color: #EC407A; letter-spacing: -.02em; }
+.meta { color: #a89b8d; margin: 0 0 1.75rem; }
+table { width: 100%; border-collapse: collapse; background: #1e1915; border-radius: 12px; overflow: hidden; }
+th, td { padding: .7rem .9rem; text-align: left; vertical-align: top; border-bottom: 1px solid #342b24; }
+thead th { background: #2a221c; color: #EC407A; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; }
+tbody th { color: #ffd79a; font-weight: 600; width: 34%; white-space: nowrap; }
+tr:last-child th, tr:last-child td { border-bottom: 0; }
+p { color: #bcb0a3; }
+code { background: #2a221c; padding: .1rem .35rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>OVATION</h1>
+  <p class="meta">VIBE FM firmware v0.1.0 - control sheet by Kester Simm</p>
+  <p>A CLAP host shell for VIBE FM: it loads one CLAP instrument or effect through the proposed host bridge, forwards notes and audio and generates parameter controls. The default build is a playable eight-voice synth.</p>
+  <table>
+    <thead><tr><th scope="col">Control</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Keys / pads / MIDI</th><td>Play the built-in synth; notes are forwarded to a loaded CLAP instrument</td></tr>
+      <tr><th scope="row">Encoders 1-4</th><td>Cutoff, resonance, attack, release</td></tr>
+      <tr><th scope="row">Encoder A</th><td>Volume</td></tr>
+      <tr><th scope="row">K1 / K2</th><td>Cycle OFF / INSTRUMENT / EFFECT / next discovered .clap descriptor</td></tr>
+      <tr><th scope="row">K3 / K4</th><td>Load selected plugin / rescan CLAP paths</td></tr>
+      <tr><th scope="row">K5 / K6</th><td>Switch SOUND and CLAP pages / unload plugin</td></tr>
+      <tr><th scope="row">HOME / DATA + ENTER</th><td>Controls overview / focus and edit every displayed value</td></tr>
+    </tbody>
+  </table>
+  <p>Every on-screen value is reachable with <code>DATA + ENTER</code> (FOCUS).
+  <code>HOME</code> shows the controls overview. Drop the <code>.zip</code> onto the
+  VIBE FM VST window to install.</p>
+</main>
+</body>
+</html>

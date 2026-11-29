@@ -1,0 +1,6 @@
+sdk/build/
+sdk/.git/
+build/
+*.wasm
+*.zip
+.DS_Store

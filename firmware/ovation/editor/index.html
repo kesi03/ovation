@@ -1,0 +1,266 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>OVATION · CLAP</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 20px; background: var(--vibe-bg); color: var(--vibe-fg);
+           font: 14px/1.45 var(--vibe-font); }
+    h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: .04em; }
+    h2 { margin: 0 0 10px; font-size: 15px; color: var(--vibe-accent); text-transform: uppercase; letter-spacing: .08em; }
+    p { margin: 6px 0; color: var(--vibe-muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .card { background: rgba(255,255,255,.035); border: 1px solid var(--vibe-line); border-radius: 10px; padding: 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    label { display: grid; gap: 5px; min-width: 120px; font-size: 12px; color: var(--vibe-muted); }
+    select, input[type=text] { width: 100%; background: var(--vibe-bg); color: var(--vibe-fg);
+      border: 1px solid var(--vibe-line); border-radius: 6px; padding: 7px 8px; font: inherit; }
+    button { background: var(--vibe-line); color: var(--vibe-fg); border: 1px solid transparent;
+      border-radius: 6px; padding: 7px 11px; cursor: pointer; font: inherit; }
+    button.active { background: var(--vibe-accent); color: #101114; }
+    button:disabled { opacity: .45; cursor: default; }
+    input[type=range] { width: 100%; accent-color: var(--vibe-accent); }
+    .param { display: grid; grid-template-columns: 1fr 70px; gap: 8px; align-items: center; margin: 7px 0; }
+    .param span { text-align: right; color: var(--vibe-muted); font-variant-numeric: tabular-nums; }
+    #status { min-height: 38px; padding: 9px 11px; border-left: 3px solid var(--vibe-accent);
+      background: rgba(255,255,255,.04); color: var(--vibe-fg); }
+    canvas { width: 240px; height: 160px; image-rendering: pixelated; border: 1px solid var(--vibe-line); }
+    small { color: var(--vibe-muted); }
+    .pill { display: inline-block; padding: 2px 8px; border: 1px solid var(--vibe-line);
+      border-radius: 999px; color: var(--vibe-muted); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="row" style="justify-content:space-between">
+    <h1>OVATION <span class="pill">CLAP HOST SHELL</span></h1>
+    <span class="pill" id="api">host API: ?</span>
+  </div>
+  <div id="status">waiting for firmware…</div>
+
+  <div class="grid" style="margin-top:14px">
+    <section class="card">
+      <h2>Source</h2>
+      <div class="row">
+        <button data-role="0">OFF</button>
+        <button data-role="1">INSTRUMENT</button>
+        <button data-role="2">EFFECT</button>
+      </div>
+      <p>One plugin at a time. A CLAP instrument replaces the built-in synth; a CLAP effect processes it.</p>
+      <div class="row">
+        <button id="load">LOAD SELECTED</button>
+        <button id="unload">UNLOAD</button>
+        <button id="refresh-host">REFRESH PLUGINS</button>
+      </div>
+      <label>Host-discovered CLAP
+        <select id="plugins"><option value="-1">none</option></select>
+      </label>
+      <button id="select-plugin">SELECT</button>
+    </section>
+
+    <section class="card">
+      <h2>Media path</h2>
+      <p>Point to a <code>.clap</code> file the host already has (card, USB stick, plugin media folder).</p>
+      <div class="row">
+        <label>Source<select id="sources"></select></label>
+        <button id="refresh-media">REFRESH</button>
+      </div>
+      <label>Files / folders<select id="files"></select></label>
+      <div class="row">
+        <button id="open-folder">OPEN FOLDER</button>
+        <button id="use-file">USE PATH</button>
+      </div>
+      <label>Or type a media path<input id="typed" type="text" placeholder="source/folder/Plugin.clap"></label>
+      <button id="use-typed">USE TYPED PATH</button>
+    </section>
+
+    <section class="card">
+      <h2>Upload small .clap</h2>
+      <p>Files up to <b>2 MB</b> are chunked through the Editor and written into <code>VIBE FM/ovation/</code> as media.</p>
+      <label>Choose file<input id="clapfile" type="file" accept=".clap,application/octet-stream"></label>
+      <div class="row">
+        <button id="upload">UPLOAD</button>
+        <button id="clear-path">CLEAR PATH</button>
+      </div>
+      <small id="upload-info">If the sandbox blocks the file picker, drop a .clap onto the VIBE FM window instead — the firmware stores that path too.</small>
+    </section>
+
+    <section class="card">
+      <h2>Built-in source</h2>
+      <div id="params"></div>
+    </section>
+
+    <section class="card">
+      <h2>CLAP parameters</h2>
+      <p id="param-note">Load a plugin to see its generated controls.</p>
+      <div id="clap-params"></div>
+      <button id="refresh-params">REFRESH PARAMETERS</button>
+    </section>
+
+    <section class="card">
+      <h2>Display</h2>
+      <canvas id="screen" width="480" height="320"></canvas>
+    </section>
+  </div>
+
+  <script src="vibe-editor.js"></script>
+  <script>
+  (async () => {
+    await vibe.ready;
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const $ = (id) => document.getElementById(id);
+    const status = $('status'), api = $('api');
+    let folder = '', clapParams = [], lastFile = null;
+
+    function concat(...parts) {
+      const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n);
+      let k = 0;
+      for (const p of parts) { out.set(p, k); k += p.length; }
+      return out;
+    }
+    function u32(v) {
+      const a = new Uint8Array(4), d = new DataView(a.buffer);
+      d.setUint32(0, v >>> 0, true);
+      return a;
+    }
+    function send(id, bytes) { vibe.send(bytes ? concat(new Uint8Array([id]), bytes) : new Uint8Array([id])); }
+    function say(s) { status.textContent = s; }
+    function bits(v) { const a = new Uint8Array(4); new DataView(a.buffer).setFloat32(0, v, true); return a; }
+
+    /* --- built-in synth parameters --- */
+    const sliders = vibe.params.map((p) => {
+      const wrap = document.createElement('div'), lab = document.createElement('label');
+      const range = document.createElement('input'), val = document.createElement('span');
+      range.type = 'range'; range.min = 0; range.max = 1000; range.value = Math.round((p.def - p.min) / (p.max - p.min) * 1000);
+      lab.textContent = p.name + (p.unit ? ' (' + p.unit + ')' : '');
+      range.oninput = () => vibe.set(p.i, p.min + range.value / 1000 * (p.max - p.min));
+      wrap.append(lab, range, val); $('params').append(wrap);
+      return { p, range, val };
+    });
+    vibe.onValues((v) => {
+      for (const s of sliders) {
+        if (document.activeElement !== s.range) s.range.value = Math.round((v[s.p.i] - s.p.min) / (s.p.max - s.p.min) * 1000);
+        s.val.textContent = v[s.p.i].toFixed(s.p.max > 100 ? 0 : 2);
+      }
+    });
+
+    /* --- firmware replies --- */
+    vibe.onData((b) => {
+      if (!b || !b.length) return;
+      switch (b[0]) {
+      case 1: {
+        api.textContent = 'host API: ' + (b[1] ? 'available' : 'not available');
+        document.querySelectorAll('[data-role]').forEach((el) => el.classList.toggle('active', +el.dataset.role === b[2]));
+        const d = new DataView(b.buffer, b.byteOffset, b.length);
+        const opts = $('plugins');
+        if (opts.options.length - 1 !== d.getUint8(3)) {
+          const n = d.getUint8(3);
+          opts.innerHTML = '<option value="-1">none</option>';
+          for (let i = 0; i < n; i++) opts.add(new Option('descriptor ' + i, i));
+        }
+        say(dec.decode(b.subarray(5)));
+        if (d.getUint8(4) !== 255 && !clapParams.length) send(0x21);
+        break;
+      }
+      case 2: say(dec.decode(b.subarray(1))); break;
+      case 0x10: {
+        const sel = $('sources'); sel.innerHTML = '';
+        for (const line of dec.decode(b.subarray(1)).split('\n')) {
+          if (!line) continue;
+          const bits = line.split('\t'), key = bits[0];
+          if (key) sel.add(new Option(bits[2] || key, key));
+        }
+        if (sel.options.length) { folder = sel.value; send(0x11, enc.encode(folder)); }
+        break;
+      }
+      case 0x11: {
+        const sel = $('files'); sel.innerHTML = '';
+        for (const line of dec.decode(b.subarray(1)).split('\n')) {
+          if (!line) continue;
+          const f = line.split('\t'), name = f[2] || '', path = folder + '/' + name;
+          if (f[0] === 'd') sel.add(new Option('[DIR] ' + name, 'd:' + path));
+          else if (name.toLowerCase().endsWith('.clap')) sel.add(new Option(name, 'f:' + path));
+        }
+        break;
+      }
+      case 0x20: {
+        const opts = $('plugins'); opts.innerHTML = '<option value="-1">none</option>';
+        const names = dec.decode(b.subarray(2)).split('\n');
+        names.forEach((name, i) => { if (name) opts.add(new Option(name, i)); });
+        say('found ' + (b[1] || 0) + ' CLAP descriptors');
+        break;
+      }
+      case 0x21: {
+        const d = new DataView(b.buffer, b.byteOffset, b.length), n = b[1];
+        clapParams = [];
+        $('clap-params').innerHTML = '';
+        if (!n) { $('param-note').textContent = 'No plugin parameters (or no plugin loaded).'; break; }
+        $('param-note').textContent = n + ' generated controls';
+        for (let i = 0; i < n; i++) {
+          const o = 2 + i * 88;
+          const id = d.getUint32(o, true), lo = d.getFloat32(o + 4, true), hi = d.getFloat32(o + 8, true);
+          const value = d.getFloat32(o + 16, true);
+          let name = '';
+          for (let k = 0; k < 64 && b[o + 32 + k]; k++) name += String.fromCharCode(b[o + 32 + k]);
+          const row = document.createElement('div'), lab = document.createElement('label');
+          const range = document.createElement('input'), out = document.createElement('span');
+          row.className = 'param'; lab.textContent = name;
+          range.type = 'range'; range.min = 0; range.max = 1000;
+          range.value = Math.round((value - lo) / (hi - lo || 1) * 1000);
+          out.textContent = value.toFixed(2);
+          range.oninput = () => {
+            const v = lo + range.value / 1000 * (hi - lo);
+            out.textContent = v.toFixed(2);
+            send(0x22, concat(u32(id), bits(v)));
+          };
+          row.append(lab, range, out); $('clap-params').append(row);
+          clapParams.push({ id, lo, hi });
+        }
+        break;
+      }
+      }
+    });
+    vibe.onFrame((fb) => vibe.paint($('screen'), fb));
+
+    /* --- controls --- */
+    document.querySelectorAll('[data-role]').forEach((el) => el.onclick = () => send(2, new Uint8Array([+el.dataset.role])));
+    $('load').onclick = () => { send(4); setTimeout(() => send(0x21), 250); };
+    $('unload').onclick = () => { send(5); clapParams = []; $('clap-params').innerHTML = ''; };
+    $('refresh-host').onclick = () => send(0x20);
+    $('select-plugin').onclick = () => send(3, new Uint8Array([Math.max(0, +$('plugins').value)]));
+    $('refresh-media').onclick = () => send(0x10);
+    $('sources').onchange = () => { folder = $('sources').value; send(0x11, enc.encode(folder)); };
+    $('open-folder').onclick = () => {
+      const v = $('files').value;
+      if (v.startsWith('d:')) { folder = v.slice(2); send(0x11, enc.encode(folder)); }
+    };
+    $('use-file').onclick = () => {
+      const v = $('files').value;
+      if (v.startsWith('f:')) send(0x12, enc.encode(v.slice(2)));
+      else say('choose a .clap file first');
+    };
+    $('use-typed').onclick = () => send(0x12, enc.encode($('typed').value));
+    $('clear-path').onclick = () => { send(0x30); $('typed').value = ''; };
+    $('refresh-params').onclick = () => send(0x21);
+
+    $('clapfile').onchange = () => {
+      lastFile = $('clapfile').files[0];
+      $('upload-info').textContent = lastFile
+        ? lastFile.name + ' · ' + Math.round(lastFile.size / 1024) + ' KB'
+        : 'If the sandbox blocks the file picker, drop a .clap onto the VIBE FM window instead.';
+    };
+    $('upload').onclick = async () => {
+      if (!lastFile) { say('choose a .clap file first'); return; }
+      if (lastFile.size > 2097152) { say('too large for firmware upload — use a media path'); return; }
+      const bytes = new Uint8Array(await lastFile.arrayBuffer());
+      send(0x40, concat(u32(bytes.length), enc.encode(lastFile.name)));
+      for (let o = 0; o < bytes.length; o += 3500) send(0x41, bytes.subarray(o, Math.min(o + 3500, bytes.length)));
+      send(0x42);
+      say('uploading ' + lastFile.name + '…');
+    };
+
+    send(1); send(0x10);
+  })();
+  </script>
+</body>
+</html>
